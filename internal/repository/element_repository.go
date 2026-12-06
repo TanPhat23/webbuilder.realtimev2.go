@@ -220,8 +220,6 @@ func (r *elementRepository) GetElementByID(ctx context.Context, projectID string
 	err := r.db.WithContext(ctx).
 		Model(&domainEntity.Element{}).
 		Joins(`JOIN "Page" ON "Element"."PageId" = "Page"."Id"`).
-		Preload("Comments").
-		Preload("Comments.Author").
 		Preload("EventWorkflows").
 		Preload("EventWorkflows.Workflow").
 		Where(`"Page"."ProjectId" = ? AND "Page"."DeletedAt" IS NULL AND "Element"."Id" = ? AND "Element"."PageId" = ?`, projectID, elementID, pageID).
@@ -244,8 +242,6 @@ func (r *elementRepository) ListElementsByPage(ctx context.Context, projectID st
 		Joins(`JOIN "Page" ON "Element"."PageId" = "Page"."Id"`).
 		Where(`"Page"."ProjectId" = ? AND "Element"."PageId" = ?`, projectID, pageID).
 		Order(`COALESCE("Element"."ParentId",'') ASC, "Element"."Order" ASC`).
-		Preload("Comments").
-		Preload("Comments.Author").
 		Preload("EventWorkflows").
 		Preload("EventWorkflows.Workflow").
 		Find(&elems).Error
@@ -264,8 +260,6 @@ func (r *elementRepository) ListElementsByProject(ctx context.Context, projectID
 		Joins(`JOIN "Page" ON "Element"."PageId" = "Page"."Id"`).
 		Where(`"Page"."ProjectId" = ?`, projectID).
 		Order(`"Page"."Id" ASC, COALESCE("Element"."ParentId",'') ASC, "Element"."Order" ASC`).
-		Preload("Comments").
-		Preload("Comments.Author").
 		Preload("EventWorkflows").
 		Preload("EventWorkflows.Workflow").
 		Find(&elems).Error

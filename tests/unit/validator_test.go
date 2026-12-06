@@ -147,30 +147,6 @@ func TestValidateElementContent(t *testing.T) {
 	})
 }
 
-func TestValidateComment(t *testing.T) {
-	t.Run("valid", func(t *testing.T) {
-		p := domainEntity.PayloadComment{
-			ElementID: validUUID,
-			Comment: domainEntity.ElementComment{
-				Content: "This looks great!",
-			},
-		}
-		if err := validation.Comment(&p); err != nil {
-			t.Fatalf("expected no error, got: %v", err)
-		}
-	})
-
-	t.Run("missing_content", func(t *testing.T) {
-		p := domainEntity.PayloadComment{
-			ElementID: validUUID,
-			Comment:   domainEntity.ElementComment{Content: ""},
-		}
-		if err := validation.Comment(&p); err == nil {
-			t.Fatalf("expected error for missing content, got nil")
-		}
-	})
-}
-
 func TestValidateElementForAdd(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		e := domainEntity.Element{

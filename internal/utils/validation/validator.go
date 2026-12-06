@@ -143,20 +143,6 @@ func ElementContent(p *domainEntity.PayloadElementContent) error {
 	return nil
 }
 
-// Comment validates a new or updated comment
-func Comment(p *domainEntity.PayloadComment) error {
-	if p == nil {
-		return fmt.Errorf("payload is nil")
-	}
-	if err := validate.Var(p.ElementID, "required,uuid"); err != nil {
-		return fmt.Errorf("invalid element id: %w", err)
-	}
-	if p.Comment.Content == "" {
-		return fmt.Errorf("content is required")
-	}
-	return nil
-}
-
 // ElementForCreate validates an Element struct for creation
 func ElementForCreate(e *domainEntity.Element) error {
 	if e == nil {

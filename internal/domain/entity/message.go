@@ -21,10 +21,13 @@ const (
 	TypeElementMove    MessageType = "element:move"    // Element reordered or reparented
 	TypeElementContent MessageType = "element:content" // Real-time text/content editing
 
-	// Collaboration Features
-	TypeCommentCreate MessageType = "comment:create" // New comment added
-	TypeCommentUpdate MessageType = "comment:update" // Comment resolved/edited
-	TypeCommentDelete MessageType = "comment:delete" // Comment removed
+	// Collaboration Features (server-broadcast only after REST commit)
+	TypeCommentThreadCreated  MessageType = "comment:thread:created"
+	TypeCommentThreadUpdated  MessageType = "comment:thread:updated"
+	TypeCommentThreadDeleted  MessageType = "comment:thread:deleted"
+	TypeCommentMessageCreated MessageType = "comment:message:created"
+	TypeCommentMessageUpdated MessageType = "comment:message:updated"
+	TypeCommentMessageDeleted MessageType = "comment:message:deleted"
 
 	// Workflow Operations
 	TypeWorkflowCreate MessageType = "workflow:create"
@@ -137,12 +140,6 @@ type PayloadElementDelete struct {
 type PayloadElementContent struct {
 	ID      string `json:"id"`
 	Content string `json:"content"`
-}
-
-// PayloadComment for real-time feedback
-type PayloadComment struct {
-	ElementID string         `json:"elementId"`
-	Comment   ElementComment `json:"comment"`
 }
 
 // PayloadWorkflow

@@ -130,7 +130,6 @@ func TestWSLegacyPageJoinsAndSendsElementsAfterStartupMigration(t *testing.T) {
 	for _, statement := range []string{
 		`CREATE TABLE "Page" ("Id" text PRIMARY KEY, "ProjectId" text)`,
 		`INSERT INTO "Page" ("Id", "ProjectId") VALUES ('page', 'proj')`,
-		`CREATE TABLE "ElementComment" ("Id" text PRIMARY KEY, "ElementId" text, "DeletedAt" timestamptz)`,
 		`CREATE TABLE "ElementEventWorkflow" ("Id" text PRIMARY KEY, "ElementId" text)`,
 	} {
 		if err := legacy.Exec(statement).Error; err != nil {

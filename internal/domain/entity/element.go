@@ -20,7 +20,6 @@ type Element struct {
 	Page           *Page                  `json:"page,omitempty" gorm:"foreignKey:PageID;references:ID"`
 	Parent         *Element               `json:"parent,omitempty" gorm:"foreignKey:ParentID;references:ID"`
 	Elements       []Element              `json:"elements" gorm:"foreignKey:ParentID;references:ID"`
-	Comments       []ElementComment       `json:"comments,omitempty" gorm:"foreignKey:ElementID"`
 	EventWorkflows []ElementEventWorkflow `json:"eventWorkflows,omitempty" gorm:"foreignKey:ElementID"`
 }
 
