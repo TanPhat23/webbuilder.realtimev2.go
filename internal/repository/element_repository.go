@@ -80,25 +80,48 @@ func (r *elementRepository) CreateElement(ctx context.Context, projectID string,
 	})
 }
 
-// CreateElements replaces elements for a page after verifying page ownership in the transaction.
+// CreateElements syncs all elements for a page in a single transaction:
+// upserting current elements (preserving FK-linked workflows/comments) and removing deleted ones.
 func (r *elementRepository) CreateElements(ctx context.Context, projectID string, pageId string, elements []domainEntity.Element) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := verifyPageOwnership(tx, projectID, pageId); err != nil {
 			return err
 		}
 
-		if err := tx.Where(`"PageId" = ?`, pageId).Delete(&domainEntity.Element{}).Error; err != nil {
-			return fmt.Errorf("failed to clear elements for page %s: %w", pageId, err)
+		if len(elements) == 0 {
+			if err := tx.Where(`"PageId" = ?`, pageId).Delete(&domainEntity.Element{}).Error; err != nil {
+				return fmt.Errorf("failed to clear elements for page %s: %w", pageId, err)
+			}
+			return nil
 		}
 
+		ids := make([]string, len(elements))
 		for i := range elements {
 			elements[i].PageID = pageId
+			elements[i].Elements = nil
+			elements[i].EventWorkflows = nil
+			ids[i] = elements[i].ID
 		}
 
-		if len(elements) > 0 {
-			if err := tx.CreateInBatches(elements, len(elements)).Error; err != nil {
-				return err
-			}
+		var foreignCount int64
+		if err := tx.Model(&domainEntity.Element{}).
+			Where(`"Id" IN ? AND "PageId" <> ?`, ids, pageId).
+			Count(&foreignCount).Error; err != nil {
+			return fmt.Errorf("failed to verify element ownership: %w", err)
+		}
+		if foreignCount > 0 {
+			return fmt.Errorf("cannot upsert element belonging to another page")
+		}
+
+		if err := tx.Omit(clause.Associations).Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "Id"}},
+			DoUpdates: clause.AssignmentColumns([]string{"Name", "Type", "Content", "Href", "Src", "Styles", "Settings", "TailwindStyles", "Order", "OrderKey", "IsLocked", "ParentId"}),
+		}).CreateInBatches(elements, len(elements)).Error; err != nil {
+			return fmt.Errorf("failed to upsert elements for page %s: %w", pageId, err)
+		}
+
+		if err := tx.Where(`"PageId" = ? AND "Id" NOT IN ?`, pageId, ids).Delete(&domainEntity.Element{}).Error; err != nil {
+			return fmt.Errorf("failed to prune removed elements for page %s: %w", pageId, err)
 		}
 
 		return nil

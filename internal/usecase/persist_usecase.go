@@ -42,8 +42,16 @@ func (uc *PersistenceUseCase) worker(ctx context.Context, tasks <-chan domainEnt
 			}
 			continue
 		}
+		if elementTree == nil {
+			results <- Result{
+				ProjectID: dirty.ProjectID,
+				PageID:    dirty.PageID,
+				Err:       nil,
+			}
+			continue
+		}
 		flattenedEl := elementUtils.Flatten(elementTree)
-		if err := uc.repo.ElementRepo.UpdateElements(ctx, dirty.ProjectID, dirty.PageID, flattenedEl); err != nil {
+		if err := uc.repo.ElementRepo.CreateElements(ctx, dirty.ProjectID, dirty.PageID, flattenedEl); err != nil {
 			results <- Result{
 				ProjectID: dirty.ProjectID,
 				PageID:    dirty.PageID,

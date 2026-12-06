@@ -28,6 +28,9 @@ func (r *snapshotRepository) CreateSnapshot(ctx context.Context, projectID, page
 		if err := verifyPageOwnership(tx, projectID, pageID); err != nil {
 			return err
 		}
+		if elements == nil {
+			elements = []entity.Element{}
+		}
 		snapshot := entity.Snapshot{
 			ID:        uuid.New().String(),
 			Name:      name,
