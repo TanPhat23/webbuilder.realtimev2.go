@@ -4,12 +4,40 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
+
+const (
+	defaultMaxOpenConns = 15
+	defaultMaxIdleConns = 5
+)
+
+func resolvePoolLimits() (maxOpen, maxIdle int) {
+	maxOpen = envPositiveInt("REALTIME_DB_MAX_OPEN_CONNS", defaultMaxOpenConns)
+	maxIdle = envPositiveInt("REALTIME_DB_MAX_IDLE_CONNS", defaultMaxIdleConns)
+	if maxIdle > maxOpen {
+		maxIdle = maxOpen
+	}
+	return maxOpen, maxIdle
+}
+
+func envPositiveInt(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
 
 // Config holds the database configuration parameters
 type Config struct {
@@ -47,17 +75,31 @@ func NewPostgresConnection(cfg Config) (*gorm.DB, error) {
 		},
 	)
 
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger: newLogger,
+	// PreferSimpleProtocol avoids named prepared statements colliding across
+	// PgBouncer transaction-pooled server connections.
+	dialector := postgres.New(postgres.Config{
+		DSN:                  dsn,
+		PreferSimpleProtocol: true,
+	})
+	db, err := gorm.Open(dialector, &gorm.Config{
+		PrepareStmt: false,
+		Logger:      newLogger,
 	})
 	if err != nil {
 		return nil, err
 	}
 
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	maxOpen, maxIdle := resolvePoolLimits()
+	sqlDB.SetMaxOpenConns(maxOpen)
+	sqlDB.SetMaxIdleConns(maxIdle)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
+
 	if err := ensureOrderKeyColumn(db); err != nil {
-		if sqlDB, dbErr := db.DB(); dbErr == nil {
-			_ = sqlDB.Close()
-		}
+		_ = sqlDB.Close()
 		return nil, err
 	}
 
