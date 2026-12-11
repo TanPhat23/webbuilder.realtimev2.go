@@ -3,6 +3,7 @@ package entity
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gofiber/contrib/websocket"
@@ -13,7 +14,7 @@ import (
 // Client represents a single websocket client connected to a page/room.
 // It owns a buffered send channel which is used by a single writer goroutine.
 type Client struct {
-	ReadOnly  bool
+	readOnly  atomic.Bool
 	ProjectID string
 	Conn      *websocket.Conn
 	pageMu    sync.RWMutex
@@ -46,6 +47,16 @@ func NewClient(conn *websocket.Conn, projectID string, user *domainEntity.User) 
 		ProjectID: projectID,
 		User:      user,
 	}
+}
+
+// SetReadOnly updates whether the client is restricted to read-only operations.
+func (c *Client) SetReadOnly(v bool) {
+	c.readOnly.Store(v)
+}
+
+// IsReadOnly reports whether the client is restricted to read-only operations.
+func (c *Client) IsReadOnly() bool {
+	return c.readOnly.Load()
 }
 
 // openSend (re)creates the client's send channel and returns it.

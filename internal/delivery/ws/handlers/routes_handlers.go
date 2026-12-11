@@ -17,6 +17,7 @@ func (h *Handler) SetAllowedOrigins(origins []string) {
 		}
 	}
 	h.allowedOrigins = cleaned
+	h.originsConfigured = true
 }
 
 func (h *Handler) RegisterRoutes(app *fiber.App) {
@@ -44,6 +45,8 @@ func (h *Handler) RegisterRoutes(app *fiber.App) {
 			origins = append(origins, "")
 		}
 		wsCfg.Origins = origins
+	} else if h.originsConfigured {
+		wsCfg.Origins = []string{"https://no-allowed-origins.invalid", ""}
 	}
 
 	app.Get("/ws/:project", websocket.New(h.ServeWebSocket, wsCfg))

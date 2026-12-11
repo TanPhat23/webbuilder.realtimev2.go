@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -37,8 +38,9 @@ type Handler struct {
 	cancel         context.CancelFunc
 	sendBuf        int
 	logger         logger.Logger
-	pages          *pageActors
-	allowedOrigins []string
+	pages             *pageActors
+	allowedOrigins    []string
+	originsConfigured bool
 
 	access      ProjectAccess
 	pageChecker PageChecker
@@ -102,6 +104,13 @@ func NewHandler(uc *domainUsecase.UseCase, rdb *redis.Client, lg logger.Logger) 
 	h.pages = newPageActors(ctx, pageActorIdle)
 	h.hub = wsentity.NewHub(h.ctx, &h.wg, h.sendBuf, rdb, lg)
 	h.registerMessageRoutes()
+	if rdb != nil {
+		h.wg.Add(1)
+		go func() {
+			defer h.wg.Done()
+			h.listenRBACSync(rdb)
+		}()
+	}
 	return h
 }
 
@@ -210,7 +219,7 @@ func (h *Handler) authorizeWSAccess(client *wsentity.Client, projectID, userID s
 		// Same reply whether the project is missing or private.
 		return domainErrors.CodeAccessDenied, "you do not have access to this project"
 	}
-	client.ReadOnly = !write
+	client.SetReadOnly(!write)
 	return "", ""
 }
 
@@ -220,6 +229,64 @@ func configureWSConn(c *websocket.Conn) {
 	c.SetPongHandler(func(string) error {
 		return c.SetReadDeadline(time.Now().Add(wsPongWait))
 	})
+}
+
+// RBACSyncChannel is the Redis Pub/Sub channel used to notify realtime nodes
+// whenever a user's project role or membership changes via REST.
+const RBACSyncChannel = "rbac:access:changed"
+
+type rbacSyncEvent struct {
+	ProjectID string `json:"projectId"`
+	UserID    string `json:"userId"`
+}
+
+func (h *Handler) listenRBACSync(rdb *redis.Client) {
+	pubsub := rdb.Subscribe(h.ctx, RBACSyncChannel)
+	defer pubsub.Close()
+
+	ch := pubsub.Channel()
+	for {
+		select {
+		case <-h.ctx.Done():
+			return
+		case msg, ok := <-ch:
+			if !ok {
+				return
+			}
+			var ev rbacSyncEvent
+			if err := json.Unmarshal([]byte(msg.Payload), &ev); err != nil {
+				continue
+			}
+			h.SyncUserAccess(ev.ProjectID, ev.UserID)
+		}
+	}
+}
+
+// SyncUserAccess refreshes the active WebSocket permissions for (projectID, userID),
+// disconnecting the tracked socket immediately if access was revoked or toggling ReadOnly.
+func (h *Handler) SyncUserAccess(projectID, userID string) {
+	if h.access == nil || projectID == "" || userID == "" {
+		return
+	}
+	ck := connKey(projectID, userID)
+	h.activeConnsMu.Lock()
+	client := h.activeConns[ck]
+	h.activeConnsMu.Unlock()
+	if client == nil {
+		return
+	}
+
+	read, write, err := h.access.CheckAccess(h.ctx, projectID, userID)
+	if err != nil {
+		return
+	}
+	if !read {
+		_ = client.WriteJSON(client.NewMessageFactory().NewErrorMessage(domainErrors.CodeAccessDenied, "your access to this project was revoked"))
+		_ = h.hub.Unregister(h.ctx, client)
+		client.Close()
+		return
+	}
+	client.SetReadOnly(!write)
 }
 
 // replaceActiveConn registers client under key, closing any stale connection for the same user and project.
@@ -362,7 +429,7 @@ func (h *Handler) dispatchMessage(ctx context.Context, client *wsentity.Client, 
 		msg.PageID = client.PageID()
 	}
 
-	if client.ReadOnly && mutating[msg.Type] {
+	if client.IsReadOnly() && mutating[msg.Type] {
 		return domainErrors.New(domainErrors.CodeAccessDenied, "you have read-only access to this project", nil)
 	}
 
